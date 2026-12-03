@@ -15,6 +15,8 @@ app = Flask(__name__, static_folder='static', template_folder='templates')
 app.config['MAX_CONTENT_LENGTH'] = 80 * 1024 * 1024
 JOBS = {}
 SAMPLE_DIR = os.environ.get('SAMPLE_DIR', '')
+# SAMPLE_ALLOW: comma list of the sample names shown and runnable; empty shows all. Keeps client packs out of prospect demos.
+SAMPLE_ALLOW = {x.strip() for x in os.environ.get('SAMPLE_ALLOW', '').split(',') if x.strip()}
 DEMO_USER, DEMO_PASS = os.environ.get('DEMO_USER', ''), os.environ.get('DEMO_PASS', '')
 
 
@@ -68,7 +70,7 @@ def _samples():
     out = []
     for name in sorted(os.listdir(SAMPLE_DIR)):
         d = os.path.join(SAMPLE_DIR, name)
-        if os.path.isdir(d):
+        if os.path.isdir(d) and (not SAMPLE_ALLOW or name in SAMPLE_ALLOW):
             files = {k: None for k in ('census', 'report', 'before', 'after')}
             for f in os.listdir(d):
                 l = f.lower()
@@ -94,6 +96,8 @@ def audit():
     census_all, rep_all = [], []
     try:
         if sample:
+            if SAMPLE_ALLOW and sample not in SAMPLE_ALLOW:
+                return jsonify(error='Unknown sample.'), 400
             d = os.path.join(SAMPLE_DIR, sample)
             pick = lambda pred: next((os.path.join(d, f) for f in sorted(os.listdir(d)) if pred(f.lower())), None)
             census_p = pick(lambda l: l.endswith('.xlsx'))
