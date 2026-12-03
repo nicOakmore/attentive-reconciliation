@@ -874,7 +874,7 @@ def summarise(audits: list) -> dict:
     attributed = [a for a in audits if a.verdict_class == 'yellow']
     unexplained = [a for a in audits if a.verdict_class == 'red']
     missing = [a for a in audits if a.verdict_class == 'grey']
-    gaps = [a.allotment_gap for a in audits if a.allotment_gap is not None]
+    gaps = [a.allotment_gap for a in audits if a.allotment_gap is not None and a.comparable]   # pay changed between runs: counted apart, never in the total
     by_cause = {}
     for a in audits:
         for f in a.findings:
