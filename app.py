@@ -15,6 +15,19 @@ app = Flask(__name__, static_folder='static', template_folder='templates')
 app.config['MAX_CONTENT_LENGTH'] = 80 * 1024 * 1024
 JOBS = {}
 SAMPLE_DIR = os.environ.get('SAMPLE_DIR', '')
+DEMO_USER, DEMO_PASS = os.environ.get('DEMO_USER', ''), os.environ.get('DEMO_PASS', '')
+
+
+@app.before_request
+def _login():
+    """Basic login, on only when DEMO_USER and DEMO_PASS are set on the service. /healthz stays open for the monitor."""
+    if not (DEMO_USER and DEMO_PASS) or request.path == '/healthz':
+        return None
+    import hmac
+    a = request.authorization
+    if a and hmac.compare_digest(a.username or '', DEMO_USER) and hmac.compare_digest(a.password or '', DEMO_PASS):
+        return None
+    return make_response('Login required', 401, {'WWW-Authenticate': 'Basic realm="Payroll reconciliation"'})
 
 
 def _file(field):
