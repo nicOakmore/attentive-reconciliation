@@ -2,10 +2,9 @@
 one workbook with the Census and the Savings Report. Every name and figure is invented.
 
 Planted findings, so the demo shows what the audit catches:
-  * NAVARRO, LUCIA: the proposal used an old salary, so it promises more than payroll delivers.
+  * KENNEDY, ALAN: payroll withholds as married, the census says single, so the proposal promises more than payroll delivers.
   * HOLLOWAY, DEREK: low pay, no federal withholding, so the fee is larger than the saving.
   * OKAFOR, GRACE: gross changed between the runs (a stipend in the mock only).
-  * PRUITT, SAMUEL: in the proposal, but the mock carries no premium for him.
 Usage: python3 tools/make_demo_pack.py [out_dir]"""
 import os, sys, random
 from reportlab.lib.pagesizes import letter, landscape
@@ -20,7 +19,7 @@ EMPS = [  # last, first, job, annual salary, W-4 status, monthly health pre-tax
     ("ABERNATHY", "CLAIRE", "TEACHER", 61200, "S", 149.00), ("BRANDT", "OSCAR", "TEACHER", 58950, "M", 268.00),
     ("CASTILLO", "MARIA", "COUNSELOR", 72400, "M", 149.00), ("DUNLEAVY", "PATRICK", "PRINCIPAL", 98500, "M", 268.00),
     ("ELLISON", "RUTH", "LIBRARIAN", 63800, "S", 149.00), ("FAIRBANKS", "TODD", "COACH", 66100, "M", 149.00),
-    ("GALLAGHER", "NORA", "TEACHER", 57300, "S", 0.00), ("HOLLOWAY", "DEREK", "AIDE", 9600, "S", 0.00),
+    ("GALLAGHER", "NORA", "TEACHER", 57300, "S", 0.00), ("HOLLOWAY", "DEREK", "AIDE", 16800, "S", 0.00),
     ("IVERSON", "PAULA", "NURSE", 69900, "S", 149.00), ("JIMENEZ", "RAUL", "TEACHER", 60450, "M", 268.00),
     ("KENNEDY", "ALAN", "ASST PRINCIPAL", 84300, "M", 268.00), ("LINDQVIST", "EMMA", "TEACHER", 59700, "S", 149.00),
     ("MERCER", "JOHN", "MAINTENANCE", 41200, "M", 149.00), ("NAVARRO", "LUCIA", "TEACHER", 56800, "S", 149.00),
@@ -42,18 +41,18 @@ def cheque(e, mock, i):
     last, first, job, sal, st, hlth = e
     gross = r2(sal / 12); stip = 0.0
     if mock and last == "OKAFOR": stip = 250.00
-    prem = mock and last != "PRUITT"
+    prem = mock
     tr, tc = r2((gross + stip) * TRS), r2((gross + stip) * TRSC)
     d = {"1TR": tr, "1TC": tc}
     if hlth: d["5CBI"] = hlth
     if prem: d["5WELL"] = PREM
     fed = r2(gross + stip - tr - hlth - (PREM if prem else 0))
-    med = r2(gross + stip - (PREM if prem else 0))
+    med = r2(gross + stip - hlth - (PREM if prem else 0))   # section 125 health is exempt from Medicare too
     d["1MC"] = r2(med * MED); d["1WH"] = fwh(fed, st)
     if prem: d["8WELL"] = FEE; d["WELL"] = -PREM
     net = r2(gross + stip - sum(d.values()))
     return dict(gross=gross, stip=stip, ded=d, fed=fed, med=med, net=net, base={"1MC": med, "1WH": fed, "1TR": r2(gross + stip), "1TC": r2(gross + stip)})
-FLAGS = {"1TR": ("RET", "DS"), "1TC": ("RET", ""), "1MC": ("TAX M", ""), "1WH": ("TAX D", ""), "5CBI": ("OTH", "DS"),
+FLAGS = {"1TR": ("RET", "DS"), "1TC": ("RET", ""), "1MC": ("TAX M", ""), "1WH": ("TAX D", ""), "5CBI": ("OTH", "DSF"),
          "5WELL": ("MSC", "DSF"), "8WELL": ("TS2", ""), "WELL": ("MSC", "")}
 ORDER = ["1MC", "1TC", "1TR", "1WH", "5CBI", "5WELL", "8WELL", "WELL"]
 n2 = lambda v: f"{v:,.2f}"
@@ -121,14 +120,15 @@ ce.append(['Client Name', 'Employee Last Name', 'Employee First Name', 'Employee
            'Other (Monthly Pre-Taxed Deduction $ Amounts)', '401-k/IRA Monthly Amount', 'SocialSec', 'Medicare', 'Run as Actual Salary',
            'Run @ number of payperiods or Date of Hire', 'Date of Hire', 'Gusto Hourly Y or N', 'Additional Federal', 'Additional State'])
 for i, (last, first, job, sal, st, hlth) in enumerate(EMPS):
-    psal = 76400 if last == "NAVARRO" else sal          # planted: the proposal used an old salary
+    psal = sal
+    cst = "S" if last == "KENNEDY" else st              # planted: the census W-4 status differs from payroll
     g = r2(psal / 12); tr = r2(g * TRS); fb = r2(g - tr - hlth); fa = r2(fb - PREM)
-    wb_, wa = fwh(fb, st), fwh(fa, st); fs = r2(wb_ - wa); ms = r2(PREM * MED); gs = r2(fs + ms)
+    wb_, wa = fwh(fb, cst), fwh(fa, cst); fs = r2(wb_ - wa); ms = r2(PREM * MED); gs = r2(fs + ms)
     sr.append([first.title(), last.title(), f"{psal:.2f}", psal, psal - PREM * 12, "TX", "0.00", "0.00", 0, f"{wb_:.2f}", f"{wa:.2f}", fs, 0, ms, gs, FEE,
                r2(gs - FEE), r2(ms * 12), ER_FEE, r2(ms * 12 - ER_FEE * 12), FEE + ER_FEE, PREM * 12, fb, fa, 1, 0, PREM, f"D{1001 + i}"])
-    ce.append(["Demo ISD", last.title(), first.title(), f"D{1001 + i}", "TX", psal, 12, st, 2020, None, "N", None, None, None, None, None, hlth or None,
+    ce.append(["Demo ISD", last.title(), first.title(), f"D{1001 + i}", "TX", psal, 12, cst, 2020, None, "N", None, None, None, None, None, hlth or None,
                tr, "N", "Y", None, None, None, None, None, None])
 wb.properties.creator = ""; wb.save(os.path.join(OUT, "Demo ISD - Census and Proposal.xlsx"))
-for k in [("NAVARRO", "LUCIA"), ("HOLLOWAY", "DEREK"), ("OKAFOR", "GRACE"), ("PRUITT", "SAMUEL"), ("ABERNATHY", "CLAIRE")]:
+for k in [("KENNEDY", "ALAN"), ("HOLLOWAY", "DEREK"), ("OKAFOR", "GRACE"), ("NAVARRO", "LUCIA")]:
     print(k, "take home before", P[k]["net"], "after", M[k]["net"], "change", r2(M[k]["net"] - P[k]["net"]))
 print("written to", os.path.abspath(OUT))
